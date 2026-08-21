@@ -12,6 +12,13 @@ spec:
   # keep completed jobs for 24 hrs so that logs are
   # available in case of issues
   ttlSecondsAfterFinished: 86400
+  # This job runs on a first install, while the database pod's postStart hook is
+  # importing the semantic domains and the "database" Service therefore has no
+  # endpoints, so the first attempts here fail to connect. The default of 6
+  # attempts gives up after about ten minutes, so retry for longer than that:
+  # helm's --timeout, which the installer's timeout option sets, is meant to be
+  # what bounds the wait.
+  backoffLimit: 11
   template:
     metadata:
       creationTimestamp: null

@@ -84,7 +84,16 @@ spec:
                     # completed import, including a query that fails, imports again,
                     # which is a merge and so safe to repeat. Only stdout is discarded,
                     # to leave any error mongosh reports in this log.
-                    import_done="quit(db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus.countDocuments({ _id: 'semantic-domains', completed: true }) === 1 ? 0 : 1)"
+                    #
+                    # The record is keyed on a checksum of the files that were
+                    # imported, so a release that ships updated semantic domains is
+                    # imported on the pod start that installing it causes.
+                    # update-semantic-domains.sh checksums the same files the same
+                    # way; that is repeated here rather than shared from there so
+                    # that this hook still works with an image whose script predates
+                    # the record.
+                    domains_checksum="$(sha256sum /data/semantic-domains/tree.json /data/semantic-domains/nodes.json | sha256sum | cut -d ' ' -f 1)"
+                    import_done="quit(db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus.countDocuments({ _id: 'semantic-domains', completed: true, checksum: '${domains_checksum}' }) === 1 ? 0 : 1)"
                     if ! mongosh --quiet --host 127.0.0.1 --eval "${import_done}" > /dev/null; then
                       echo "[postStart] Importing semantic domains"
                       # The Combine cannot be used without the semantic domains, so a
@@ -97,7 +106,7 @@ spec:
                       # The script records the import too, which is what makes a manual
                       # rerun count. Recording it here as well is an upsert either way,
                       # and is what an image whose script predates the record needs.
-                      mongosh --quiet --host 127.0.0.1 --eval "db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus.replaceOne({ _id: 'semantic-domains' }, { _id: 'semantic-domains', completed: true }, { upsert: true });"
+                      mongosh --quiet --host 127.0.0.1 --eval "db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus.replaceOne({ _id: 'semantic-domains' }, { _id: 'semantic-domains', completed: true, checksum: '${domains_checksum}' }, { upsert: true });"
                     fi
                     # The kubelet does not probe a container until its postStart hook
                     # returns, so this marker is written last: it cannot make the pod
