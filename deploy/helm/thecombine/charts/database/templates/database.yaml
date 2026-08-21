@@ -57,10 +57,8 @@ spec:
                   - -c
                   - |
                     log=/data/db/postStart.log
-                    # One block is appended per container start. Keeping the last
-                    # 200 lines keeps the recent starts and drops the rest, but it
-                    # does not respect block boundaries, so the oldest block that
-                    # survives can begin part way through.
+                    # One block per container start; the last 200 lines are kept,
+                    # so the oldest surviving block can begin part way through.
                     if [ -f "${log}" ]; then
                       tail -n 200 "${log}" > "${log}.trim" && mv "${log}.trim" "${log}"
                     fi
@@ -79,38 +77,27 @@ spec:
                     done
                     echo "[postStart] Ensuring replica set host"
                     mongosh --quiet --host 127.0.0.1 /opt/thecombine/00-replica-set.js || exit $?
-                    # Only a finished import is recorded, so an interrupted one is
-                    # redone. The record is read by exit status; anything short of a
-                    # completed import, including a query that fails, imports again,
-                    # which is a merge and so safe to repeat. Only stdout is discarded,
-                    # to leave any error mongosh reports in this log.
-                    #
-                    # The record is keyed on a checksum of the files that were
-                    # imported, so a release that ships updated semantic domains is
-                    # imported on the pod start that installing it causes.
-                    # update-semantic-domains.sh checksums the same files the same
-                    # way; that is repeated here rather than shared from there so
-                    # that this hook still works with an image whose script predates
-                    # the record.
+                    # The checksum keys the completion record, so an interrupted
+                    # import or a changed file is imported again.
+                    # update-semantic-domains.sh checksums these files the same way.
                     domains_checksum="$(sha256sum /data/semantic-domains/tree.json /data/semantic-domains/nodes.json | sha256sum | cut -d ' ' -f 1)"
+                    # Read by exit status: anything short of a recorded, matching
+                    # import imports again, which is a merge and safe to repeat. Only
+                    # stdout is discarded, so mongosh errors reach this log.
                     import_done="quit(db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus.countDocuments({ _id: 'semantic-domains', completed: true, checksum: '${domains_checksum}' }) === 1 ? 0 : 1)"
                     if ! mongosh --quiet --host 127.0.0.1 --eval "${import_done}" > /dev/null; then
                       echo "[postStart] Importing semantic domains"
-                      # The Combine cannot be used without the semantic domains, so a
-                      # failed import fails the hook, which restarts the container to
-                      # retry, rather than leaving a database that looks healthy.
+                      # The Combine cannot be used without the semantic domains, so
+                      # fail the hook and let the kubelet restart the container.
                       if ! /bin/bash /opt/thecombine/update-semantic-domains.sh; then
                         echo "[postStart] Semantic domain import failed; restarting the container"
                         exit 1
                       fi
-                      # The script records the import too, which is what makes a manual
-                      # rerun count. Recording it here as well is an upsert either way,
-                      # and is what an image whose script predates the record needs.
+                      # Repeated here for an image whose script does not record it.
                       mongosh --quiet --host 127.0.0.1 --eval "db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus.replaceOne({ _id: 'semantic-domains' }, { _id: 'semantic-domains', completed: true, checksum: '${domains_checksum}' }, { upsert: true });"
                     fi
-                    # The kubelet does not probe a container until its postStart hook
-                    # returns, so this marker is written last: it cannot make the pod
-                    # ready any sooner, and everything above it has to succeed first.
+                    # Written last: the marker means everything above succeeded. The
+                    # kubelet does not probe until this hook returns anyway.
                     touch /tmp/replica-set-ready
                     echo "[postStart] $(date -Is) done"
           env:
@@ -123,12 +110,10 @@ spec:
           ports:
             - containerPort: 27017
           readinessProbe:
-            # /tmp/replica-set-ready is written at the end of the postStart hook,
-            # once mongod is a writable primary advertising this pod's IP and the
-            # semantic domains are in place. The pod IP is part of the replica set
-            # config and changes on every restart, so without this the Service can
-            # route the backend to a mongod it cannot use. A hook that fails, and
-            # so restarts the container, never writes the marker at all.
+            # The marker means mongod is a writable primary advertising this pod's
+            # IP, with the semantic domains in place. The IP is in the replica set
+            # config and changes on every restart, so until then the Service would
+            # route the backend to a mongod it cannot use.
             exec:
               command:
                 - /bin/sh
