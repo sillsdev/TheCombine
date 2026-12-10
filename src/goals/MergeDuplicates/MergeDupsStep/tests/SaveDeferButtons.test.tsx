@@ -27,6 +27,14 @@ function mockDispatchRejects(): void {
       : action
   );
 }
+
+/** Make dispatch of a thunk never settle, as while its backend request is pending. */
+function mockDispatchPends(): void {
+  mockDispatch.mockImplementation((action: any) =>
+    typeof action === "function" ? new Promise(() => {}) : action
+  );
+}
+
 const mockStore = configureMockStore();
 
 function createMockStore(hasChanges = false): any {
@@ -129,5 +137,27 @@ describe("SaveDeferButtons", () => {
       expect(screen.getByText("buttons.defer")).toBeEnabled()
     );
     expect(asyncAdvanceStep).not.toHaveBeenCalled();
+  });
+
+  it("disables defer while save is loading", async () => {
+    mockDispatchPends();
+    await renderSaveDeferButtons(true);
+    await userEvent.click(screen.getByText("buttons.saveAndContinue"));
+
+    await waitFor(() =>
+      expect(screen.getByText("buttons.saveAndContinue")).toBeDisabled()
+    );
+    expect(screen.getByText("buttons.defer")).toBeDisabled();
+  });
+
+  it("disables save while defer is loading", async () => {
+    mockDispatchPends();
+    await renderSaveDeferButtons(true);
+    await userEvent.click(screen.getByText("buttons.defer"));
+
+    await waitFor(() =>
+      expect(screen.getByText("buttons.defer")).toBeDisabled()
+    );
+    expect(screen.getByText("buttons.saveAndContinue")).toBeDisabled();
   });
 });
