@@ -89,6 +89,7 @@ export default function SaveDeferButtons(): ReactElement {
     <>
       <Grid2 container spacing={3}>
         <LoadingButton
+          disabled={isDeferring}
           loading={isSaving}
           buttonProps={{
             onClick: saveContinue,
@@ -100,6 +101,7 @@ export default function SaveDeferButtons(): ReactElement {
         </LoadingButton>
 
         <LoadingButton
+          disabled={isSaving}
           loading={isDeferring}
           buttonProps={{
             color: "secondary",
