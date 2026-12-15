@@ -4,6 +4,7 @@ import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import "dayjs/locale/ar";
 import "dayjs/locale/es";
 import "dayjs/locale/fr";
+import "dayjs/locale/id";
 import "dayjs/locale/pt";
 import "dayjs/locale/zh";
 import { ReactElement, ReactNode } from "react";
