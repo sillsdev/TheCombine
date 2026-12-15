@@ -38,3 +38,14 @@ You can create the release on _GitHub_ as follows:
 When the release is published, the Continuous Deployment process will build the software for the new release and deploy
 it to both the QA server (`qa-kube.thecombine.app`) and the Production server (`thecombine.app`) in sequence. Publishing
 the release also triggers the `installer_release.yml` workflow to build the installer for the new release.
+
+## After the Release is Deployed
+
+1. If the release adds a semantic domain language or changes the semantic domain data, import the data on both the QA
+   and Production servers. The deployment does not do this automatically. See
+   [Updating Semantic Domains](../deploy/README.md#updating-semantic-domains) for how to check whether it is needed and
+   the steps to follow.
+
+   A new user interface language needs no manual steps on these servers.
+
+2. Test the release with the [Release Testing Procedure](../deploy/release_testing.md).

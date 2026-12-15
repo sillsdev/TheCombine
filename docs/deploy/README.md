@@ -29,8 +29,9 @@ After deploying a new release, test it with the [Release Testing Procedure](./re
 8. [Install _The Combine_](#install-the-combine)
 9. [Maintenance](#maintenance)
    1. [Maintenance Scripts for Kubernetes](#maintenance-scripts-for-kubernetes)
-   2. [Checking Certificate Expiration](#checking-certificate-expiration)
-   3. [Creating your own Configurations](#creating-your-own-configurations)
+   2. [Updating Semantic Domains](#updating-semantic-domains)
+   3. [Checking Certificate Expiration](#checking-certificate-expiration)
+   4. [Creating your own Configurations](#creating-your-own-configurations)
 
 ## System Design
 
@@ -421,15 +422,13 @@ GitHub (<https://github.com/sillsdev/TheCombine>): ![alt text](images/releases.p
 Notes:
 
 - When the `./setup_combine.py` script is used to install _The Combine_ on a NUC, it will install the fonts required for
-  Arabic, English, French, Portuguese, and Spanish. If additional fonts will be required, call the `setup_combine.py`
-  commands with the `--langs` option. Use the `--help` option to see the argument syntax.
+  the languages in the `localLangList` of `deploy/scripts/setup_files/profiles/nuc.yaml`. If additional fonts will be
+  required, call the `setup_combine.py` commands with the `--langs` option. Use the `--help` option to see the argument
+  syntax.
 - The database pod has a `postStart` lifecycle hook that runs `update-semantic-domains.sh` automatically on every pod
-  start, but only imports data if the `SemanticDomainTree` or `SemanticDomains` collections are empty. If the Semantic
-  Domain data are updated, for example, adding a new language, then the script needs to be rerun manually:
-
-  ```console
-  kubectl -n thecombine exec deployment/database -- /opt/thecombine/update-semantic-domains.sh
-  ```
+  start, but only imports data if the `SemanticDomainTree` or `SemanticDomains` collections are empty. When updating an
+  existing installation to a release with new or changed semantic domain data, see
+  [Updating Semantic Domains](#updating-semantic-domains).
 
 ## Maintenance
 
@@ -471,6 +470,54 @@ Notes:
 - The `maintenance/scripts/*.py` scripts begin with `#!/usr/bin/env python3` so that they can be run directly in the
   `maintenance` deployment. If you need to execute one of them in a Python virtual environment `(venv)`, precede the
   script name with `python`.
+
+### Updating Semantic Domains
+
+When a release adds a semantic domain language or changes the semantic domain data, the new data must be imported
+manually into every existing installation (QA, Production, and each NUC or laptop). Until then, a new language can be
+selected in the project settings, but the semantic domain tree will not switch to it.
+
+To see whether a release needs this, list the semantic domain files that changed since the version that is being
+replaced:
+
+```console
+git diff --stat <old-release> <new-release> -- deploy/scripts/semantic_domains/xml/
+```
+
+If any files are listed, do the following for each installation. For `<context>`, use the installation's `kubectl`
+context (see [Setup Kubectl](#setup-kubectl)); `kubectl config get-contexts` lists the ones available.
+
+1. Wait for the new database pod to be ready. The deployment workflow can finish before it is, and the previous pod only
+   has the previous release's data.
+
+   ```console
+   kubectl --context <context> -n thecombine rollout status deployment/database
+   ```
+
+2. Confirm that the database image is tagged with the new release:
+
+   ```console
+   kubectl --context <context> -n thecombine get deployment/database -o wide
+   ```
+
+3. Import the data:
+
+   ```console
+   kubectl --context <context> -n thecombine exec deployment/database -- /opt/thecombine/update-semantic-domains.sh
+   ```
+
+   The script does two imports, which can take several minutes each. Each should end with
+   `0 document(s) failed to import`. If the script is interrupted, it is safe to run it again.
+
+4. Confirm that both collections list all the expected languages:
+
+   ```console
+   kubectl --context <context> -n thecombine exec deployment/database -- mongosh --quiet CombineDatabase --eval "db.SemanticDomainTree.distinct('lang')"
+   kubectl --context <context> -n thecombine exec deployment/database -- mongosh --quiet CombineDatabase --eval "db.SemanticDomains.distinct('lang')"
+   ```
+
+5. In _The Combine_, change a test project's semantic domain language to the new language and confirm that the domain
+   tree in Data Entry is in that language.
 
 ### Checking Certificate Expiration
 
