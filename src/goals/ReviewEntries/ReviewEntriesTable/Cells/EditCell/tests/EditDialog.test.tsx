@@ -1,3 +1,4 @@
+import "@testing-library/jest-dom";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
@@ -141,6 +142,36 @@ describe("EditDialog", () => {
       expect(mockUpdateWord).toHaveBeenCalledTimes(1);
       const updatedWord: Word = mockUpdateWord.mock.calls[0][0];
       expect(updatedWord.flag.text).toEqual(newFlagText);
+    });
+
+    test("save and cancel buttons are disabled while saving", async () => {
+      // Hold the backend update until released
+      let releaseUpdate: () => void = () => {};
+      mockUpdateWord.mockImplementation(
+        (w: Word) =>
+          new Promise<Word>((resolve) => {
+            releaseUpdate = () => resolve({ ...w, id: `${w.id}++` });
+          })
+      );
+
+      // Make a change
+      const flagField = getRegionField(EditDialogTextId.CardFlag);
+      await userEvent.type(flagField, "New flag!");
+
+      // Click the save button
+      const saveButton = screen.getByTestId(EditDialogId.ButtonSave);
+      await userEvent.click(saveButton);
+
+      // Ensure both buttons are disabled and no close yet
+      expect(mockUpdateWord).toHaveBeenCalledTimes(1);
+      expect(saveButton).toBeDisabled();
+      expect(screen.getByTestId(EditDialogId.ButtonCancel)).toBeDisabled();
+      expect(mockClose).not.toHaveBeenCalled();
+
+      // Finish the save and ensure one confirm and close
+      await act(async () => releaseUpdate());
+      expect(mockConfirm).toHaveBeenCalledTimes(1);
+      expect(mockClose).toHaveBeenCalledTimes(1);
     });
   });
 
