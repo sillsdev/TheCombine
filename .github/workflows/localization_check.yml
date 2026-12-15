@@ -1,5 +1,6 @@
 # Verify that the language lists in the README localization badges agree with
 # the languages available for the user interface, semantic domains, and user guide.
+# Also verify that third-party component localizations cover the user interface languages.
 # Also verify that the semantic domain xml files contain no <Example*> elements.
 name: localization-check
 
@@ -9,6 +10,8 @@ on:
     paths:
       - .github/workflows/localization_check.yml
       - README.md
+      - src/components/App/DatePickersLocalizationProvider.tsx
+      - src/goals/ReviewEntries/ReviewEntriesTable/index.tsx
       - src/types/writingSystem.ts
       - deploy/scripts/semantic_domains/xml/**
       - docs/user_guide/mkdocs.yml
@@ -17,6 +20,8 @@ on:
     paths:
       - .github/workflows/localization_check.yml
       - README.md
+      - src/components/App/DatePickersLocalizationProvider.tsx
+      - src/goals/ReviewEntries/ReviewEntriesTable/index.tsx
       - src/types/writingSystem.ts
       - deploy/scripts/semantic_domains/xml/**
       - docs/user_guide/mkdocs.yml
@@ -95,17 +100,29 @@ jobs:
             "semDomWritingSystems" "$sd_ts"
           compare "semDomWritingSystems" "$sd_ts" "localization-sd-badge" "$sd_badge"
 
-          # User interface: uiWritingSystems <-> ui badge <-> public/locales/ subdirectories.
+          # User interface: uiWritingSystems <-> ui badge <-> public/locales/ subdirectories,
+          # and uiWritingSystems <-> dayjs locales <-> material-react-table locales.
+          # English is implicit in the latter two: it is the default of both libraries.
           echo "::group::User interface"
           ui_ts=$(ts_langs uiWritingSystems)
           ui_badge=$(badge_langs 'User%20Interface')
           locales=$(find public/locales -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -u)
+          dayjs_langs=$({ echo en; grep -oP '^import "dayjs/locale/\K[^"]+' \
+            src/components/App/DatePickersLocalizationProvider.tsx; } | sort -u)
+          mrt_langs=$({ echo en; sed -n '/function getLocalization(/,/^}/p' \
+            src/goals/ReviewEntries/ReviewEntriesTable/index.tsx |
+            grep -oP '^\s*case "\K[^"]+'; } | sort -u)
           show "uiWritingSystems" "$ui_ts"
           show "localization-ui-badge" "$ui_badge"
           show "public/locales/ subdirectories" "$locales"
+          show "dayjs locale imports (with en implicit)" "$dayjs_langs"
+          show "ReviewEntriesTable getLocalization cases (with en implicit)" "$mrt_langs"
           echo "::endgroup::"
           compare "uiWritingSystems" "$ui_ts" "localization-ui-badge" "$ui_badge"
           compare "localization-ui-badge" "$ui_badge" "public/locales/ subdirectories" "$locales"
+          compare "uiWritingSystems" "$ui_ts" "dayjs locale imports (with en implicit)" "$dayjs_langs"
+          compare "uiWritingSystems" "$ui_ts" \
+            "ReviewEntriesTable getLocalization cases (with en implicit)" "$mrt_langs"
 
           # User guide: mkdocs.yml (i18n locales <-> search langs <-> alternate langs) <-> ug badge.
           echo "::group::User guide"

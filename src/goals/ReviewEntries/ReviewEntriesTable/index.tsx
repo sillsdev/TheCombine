@@ -63,6 +63,9 @@ async function getLocalization(
     case "fr":
       return (await import("material-react-table/locales/fr"))
         .MRT_Localization_FR;
+    case "id":
+      return (await import("material-react-table/locales/id"))
+        .MRT_Localization_ID;
     case "pt":
       return (await import("material-react-table/locales/pt"))
         .MRT_Localization_PT;

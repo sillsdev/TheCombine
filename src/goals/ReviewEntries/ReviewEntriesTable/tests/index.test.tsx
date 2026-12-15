@@ -287,6 +287,7 @@ describe("ReviewEntriesTable", () => {
       en: "Show/Hide columns",
       es: "Mostrar/ocultar columnas",
       fr: "Afficher/Masquer les colonnes",
+      id: "Tampilkan/Sembunyikan kolom",
       pt: "Mostrar/Ocultar colunas",
       zh: "显示/隐藏 列",
     };
