@@ -145,6 +145,20 @@ is entered in a terminal window as `combinectl COMMAND [parameters]`, where the 
 
 If the command is omitted or unrecognized, the help message is printed.
 
+### Updating Semantic Domains
+
+Updating _The Combine_ does not update the semantic domains that are already in its database. If the new version adds a
+semantic domain language or changes the semantic domains, then after updating, start _The Combine_ and run:
+
+```console
+export KUBECONFIG=${HOME}/.kube/config
+kubectl -n thecombine rollout status deployment/database
+kubectl -n thecombine exec deployment/database -- /opt/thecombine/update-semantic-domains.sh
+```
+
+The last command does two imports, which can take several minutes each. Each should end with
+`0 document(s) failed to import`. If it is interrupted, it is safe to run it again.
+
 ### Maintaining _The Combine's_ Web Interface
 
 _The Combine_ requires a web site certificate to be able to provide a secure connection between _The Combine_ and the

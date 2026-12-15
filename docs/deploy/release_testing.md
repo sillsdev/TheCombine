@@ -102,6 +102,8 @@ Open project settings and click through the tabs.
 
 - Change the semantic domain language; confirm the domain tree updates.
   - Include any language new in this release.
+  - If the tree doesn't switch to a new language, its data may not have been imported. See
+    [Updating Semantic Domains](./README.md#updating-semantic-domains).
 - In the Users tab, add a second user to the project:
   - 🟧 Via email invite or username search.
   - 🔵 Via username search.
