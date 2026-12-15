@@ -131,6 +131,7 @@ export default function EditDialog(props: EditDialogProps): ReactElement {
 
   const [cancelDialog, setCancelDialog] = useState(false);
   const [changes, setChanges] = useState(defaultEditFieldChanged);
+  const [isSaving, setIsSaving] = useState(false);
   const [newAudio, setNewAudio] = useState<Pronunciation[]>([]);
   const [newWord, setNewWord] = useState(props.word);
   const [showSenses, setShowSenses] = useState(true);
@@ -289,18 +290,24 @@ export default function EditDialog(props: EditDialogProps): ReactElement {
       return;
     }
 
-    // Update in backend
-    const newId = await updateFrontierWord(
-      cleanedWord,
-      newAudio,
-      props.word.audio
-    );
+    // Disable the save and cancel buttons until the save is done
+    setIsSaving(true);
+    try {
+      // Update in backend
+      const newId = await updateFrontierWord(
+        cleanedWord,
+        newAudio,
+        props.word.audio
+      );
 
-    // Update in goal and ReviewEntries state
-    await props.confirm(newId);
+      // Update in goal and ReviewEntries state
+      await props.confirm(newId);
 
-    // Close
-    props.close();
+      // Close
+      props.close();
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   /** Open dialog to ask to discard changes, or close if no changes. */
@@ -353,6 +360,7 @@ export default function EditDialog(props: EditDialogProps): ReactElement {
             <div>
               <IconButton
                 data-testid={EditDialogId.ButtonSave}
+                disabled={isSaving}
                 id={EditDialogId.ButtonSave}
                 onClick={saveAndClose}
               >
@@ -361,6 +369,7 @@ export default function EditDialog(props: EditDialogProps): ReactElement {
 
               <IconButton
                 data-testid={EditDialogId.ButtonCancel}
+                disabled={isSaving}
                 id={EditDialogId.ButtonCancel}
                 onClick={conditionalCancel}
               >
