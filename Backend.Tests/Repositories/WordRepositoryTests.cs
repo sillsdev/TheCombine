@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using BackendFramework.Contexts;
@@ -17,22 +18,8 @@ namespace Backend.Tests.Repositories
     [Category("IntegrationTest")]
     public sealed class WordRepositoryTests
     {
-        private static MongoDbTestRunner _runner = null!;
         private WordRepository _repo = null!;
         private string _projectId = null!;
-
-        [OneTimeSetUp]
-        public static void StartMongo()
-        {
-            _runner?.Dispose();
-            _runner = MongoDbTestRunner.Start();
-        }
-
-        [OneTimeTearDown]
-        public static void StopMongo()
-        {
-            _runner?.Dispose();
-        }
 
         [SetUp]
         public void SetUp()
@@ -40,7 +27,7 @@ namespace Backend.Tests.Repositories
             _projectId = Guid.NewGuid().ToString();
             var options = Options.Create(new BackendFramework.Startup.Settings
             {
-                ConnectionString = _runner.ConnectionString,
+                ConnectionString = MongoDbSetUpFixture.Runner.ConnectionString,
                 CombineDatabase = "WordRepositoryTests",
             });
             _repo = new WordRepository(new MongoDbContext(options));
@@ -352,7 +339,7 @@ namespace Backend.Tests.Repositories
             var created = await CreateWord();
             var createdId = created.Id;
 
-            Assert.ThrowsAsync<InvalidOperationException>(() =>
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 _repo.DeleteFrontier(_projectId, createdId, w =>
                 {
                     w.Accessibility = Status.Deleted;
@@ -391,7 +378,7 @@ namespace Backend.Tests.Repositories
         public async Task TestRestoreFrontierAlreadyInFrontierThrows()
         {
             var word = await CreateWord();
-            Assert.ThrowsAsync<ArgumentException>(() => _repo.RestoreFrontier(_projectId, word.Id));
+            await Assert.ThrowsAsync<ArgumentException>(() => _repo.RestoreFrontier(_projectId, word.Id));
         }
 
         [Test]
@@ -402,7 +389,7 @@ namespace Backend.Tests.Repositories
             var archivedWord = await _repo.DeleteFrontier(_projectId, word.Id, w => w.Accessibility = Status.Deleted);
             Assert.That(archivedWord, Is.Not.Null);
 
-            Assert.ThrowsAsync<ArgumentException>(() => _repo.RestoreFrontier(_projectId, archivedWord.Id));
+            await Assert.ThrowsAsync<ArgumentException>(() => _repo.RestoreFrontier(_projectId, archivedWord.Id));
         }
 
         [Test]
@@ -435,7 +422,7 @@ namespace Backend.Tests.Repositories
             var createdId = created.Id;
             const string newVernacular = "should_not_persist";
 
-            Assert.ThrowsAsync<InvalidOperationException>(() =>
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
                  _repo.UpdateFrontier(_projectId, createdId, w =>
                  {
                      w.Vernacular = newVernacular;
@@ -486,6 +473,19 @@ namespace Backend.Tests.Repositories
         }
 
         [Test]
+        public async Task TestUpdateFrontierByWordWithNoIdReturnsNull()
+        {
+            var word = Util.RandomWord(_projectId);
+            word.Id = "";
+
+            var result = await _repo.UpdateFrontier(word, (_, _) => { });
+
+            Assert.That(result, Is.Null);
+            Assert.That(await _repo.HasWords(_projectId), Is.False);
+            Assert.That(await _repo.HasFrontierWords(_projectId), Is.False);
+        }
+
+        [Test]
         public async Task TestUpdateFrontierByWordModifyActionThrowsLeavesRepoUnchanged()
         {
             var created = await CreateWord();
@@ -494,7 +494,7 @@ namespace Backend.Tests.Repositories
             var updatedWord = created.Clone();
             updatedWord.Vernacular = newVernacular;
 
-            Assert.ThrowsAsync<InvalidOperationException>(() =>
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 _repo.UpdateFrontier(updatedWord, (_, _) => throw new InvalidOperationException()));
 
             Assert.That((await _repo.GetAllWords(_projectId)).Select(w => w.Id), Is.EqualTo([createdId]));
@@ -563,6 +563,27 @@ namespace Backend.Tests.Repositories
         }
 
         [Test]
+        public async Task TestReplaceFrontierCreatesWordWithNoId()
+        {
+            // A merge parent for a brand-new word is sent with no id.
+            var newWord = Util.RandomWord(_projectId);
+            newWord.Id = "";
+            var toDelete = await CreateWord();
+
+            var result = await _repo.ReplaceFrontier(_projectId, [newWord], [toDelete.Id],
+                modifyUpdatedWord: (_, oldWord) => Assert.That(oldWord, Is.Null),
+                modifyDeletedWord: w => w.Accessibility = Status.Deleted);
+
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result, Has.Count.EqualTo(1));
+            Assert.That(result[0].Id, Is.Not.Empty);
+
+            Assert.That(await _repo.IsInFrontier(_projectId, result[0].Id), Is.True);
+            Assert.That(await _repo.IsInFrontier(_projectId, toDelete.Id), Is.False);
+            Assert.That(await _repo.GetFrontierCount(_projectId), Is.EqualTo(1));
+        }
+
+        [Test]
         public async Task TestReplaceFrontierModifyUpdatedActionThrowsLeavesRepoUnchanged()
         {
             var toUpdate = await CreateWord();
@@ -573,7 +594,7 @@ namespace Backend.Tests.Repositories
             var updatedWord = toUpdate.Clone();
             updatedWord.Vernacular = newVernacular;
 
-            Assert.ThrowsAsync<InvalidOperationException>(() => _repo.ReplaceFrontier(_projectId,
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _repo.ReplaceFrontier(_projectId,
                 [updatedWord], [toUpdateId, toDeleteId], (_, _) => throw new InvalidOperationException(), _ => { }));
 
             Assert.That((await _repo.GetAllWords(_projectId)).Select(w => w.Id),
@@ -592,7 +613,7 @@ namespace Backend.Tests.Repositories
             var toDelete = await CreateWord();
             var toDeleteId = toDelete.Id;
 
-            Assert.ThrowsAsync<InvalidOperationException>(() => _repo.ReplaceFrontier(
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _repo.ReplaceFrontier(
                 _projectId, [], [toDeleteId], (_, _) => { }, _ => throw new InvalidOperationException()));
 
             Assert.That((await _repo.GetAllWords(_projectId)).Select(w => w.Id), Is.EqualTo([toDeleteId]));
@@ -602,17 +623,17 @@ namespace Backend.Tests.Repositories
         }
 
         [Test]
-        public void TestReplaceFrontierDifferentProjectIdThrows()
+        public async Task TestReplaceFrontierDifferentProjectIdThrows()
         {
             var newWord = Util.RandomWord(Guid.NewGuid().ToString());
-            Assert.ThrowsAsync<ArgumentException>(() =>
+            await Assert.ThrowsAsync<ArgumentException>(() =>
                 _repo.ReplaceFrontier(_projectId, [newWord], [], (_, _) => { }, _ => { }));
         }
 
         [Test]
-        public void TestReplaceFrontierMissingDeleteIdThrows()
+        public async Task TestReplaceFrontierMissingDeleteIdThrows()
         {
-            Assert.ThrowsAsync<ArgumentException>(() =>
+            await Assert.ThrowsAsync<ArgumentException>(() =>
                 _repo.ReplaceFrontier(_projectId, [], [NewObjectId()], (_, _) => { }, _ => { }));
         }
 
@@ -685,7 +706,7 @@ namespace Backend.Tests.Repositories
             var toDeleteId = toDelete.Id;
             await _repo.DeleteFrontier(_projectId, toRestoreId, _ => { });
 
-            Assert.ThrowsAsync<InvalidOperationException>(() => _repo.RevertReplaceFrontier(
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _repo.RevertReplaceFrontier(
                 _projectId, [toRestoreId], [toDeleteId], _ => throw new InvalidOperationException()));
 
             Assert.That((await _repo.GetAllWords(_projectId)).Count, Is.EqualTo(3));
@@ -699,7 +720,7 @@ namespace Backend.Tests.Repositories
         public async Task TestRevertReplaceFrontierOverlappingIdsThrows()
         {
             var word = await CreateWord();
-            Assert.ThrowsAsync<ArgumentException>(() =>
+            await Assert.ThrowsAsync<ArgumentException>(() =>
                 _repo.RevertReplaceFrontier(_projectId, [word.Id], [word.Id], _ => { }));
         }
 
@@ -721,6 +742,48 @@ namespace Backend.Tests.Repositories
             await CreateWord();
             var count = await _repo.CountFrontierWordsWithDomain(_projectId, "99.99");
             Assert.That(count, Is.Zero);
+        }
+
+        /// <summary> Creates a Frontier word with one sense per entry, each with the given domain ids. </summary>
+        private Task<Word> CreateWordWithDomains(string projectId, params string[][] domainIdsPerSense)
+        {
+            var word = Util.RandomWord(projectId);
+            word.Senses = domainIdsPerSense.Select(ids =>
+            {
+                var sense = Util.RandomSense();
+                sense.SemanticDomains = ids.Select(id => Util.RandomSemanticDomain(id)).ToList();
+                return sense;
+            }).ToList();
+            return _repo.Create(word);
+        }
+
+        [Test]
+        public async Task TestCountFrontierSensesByDomainCountsEachSenseOccurrence()
+        {
+            await CreateWordWithDomains(_projectId, ["1.1", "2.2"], ["1.1"]);
+            await CreateWordWithDomains(_projectId, ["1.1"], []);
+
+            var counts = await _repo.CountFrontierSensesByDomain(_projectId);
+            Assert.That(counts, Is.EquivalentTo(new Dictionary<string, int> { ["1.1"] = 3, ["2.2"] = 1 }));
+        }
+
+        [Test]
+        public async Task TestCountFrontierSensesByDomainIgnoresOtherProjectsAndNonFrontierWords()
+        {
+            await CreateWordWithDomains(Guid.NewGuid().ToString(), ["1.1"]);
+            var deleted = await CreateWordWithDomains(_projectId, ["1.1"]);
+            await _repo.DeleteFrontier(_projectId, deleted.Id, w => w.Accessibility = Status.Deleted);
+            await CreateWordWithDomains(_projectId, ["2.2"]);
+
+            var counts = await _repo.CountFrontierSensesByDomain(_projectId);
+            Assert.That(counts, Is.EquivalentTo(new Dictionary<string, int> { ["2.2"] = 1 }));
+        }
+
+        [Test]
+        public async Task TestCountFrontierSensesByDomainEmptyFrontierReturnsEmpty()
+        {
+            var counts = await _repo.CountFrontierSensesByDomain(_projectId);
+            Assert.That(counts, Is.Empty);
         }
     }
 }

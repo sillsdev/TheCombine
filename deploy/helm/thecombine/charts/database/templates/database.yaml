@@ -50,6 +50,9 @@ spec:
             - "--replSet"
             - "rs0"
           lifecycle:
+            # The net installer deploys this chart with images as old as v3.0.0
+            # (see install-combine.sh), so guard any step that needs newer
+            # image content.
             postStart:
               exec:
                 command:
@@ -77,6 +80,13 @@ spec:
                     done
                     echo "[postStart] Ensuring replica set host"
                     mongosh --quiet --host 127.0.0.1 /opt/thecombine/00-replica-set.js || exit $?
+                    # Images before v3.0.1 do not include the index script.
+                    if [ -f /opt/thecombine/01-indexes.js ]; then
+                      echo "[postStart] Ensuring indexes"
+                      mongosh --quiet --host 127.0.0.1 /opt/thecombine/01-indexes.js || exit $?
+                    else
+                      echo "[postStart] No index script in this image; skipping indexes"
+                    fi
                     # The checksum keys the completion record, so an interrupted
                     # import or a changed file is imported again.
                     # update-semantic-domains.sh checksums these files the same way.

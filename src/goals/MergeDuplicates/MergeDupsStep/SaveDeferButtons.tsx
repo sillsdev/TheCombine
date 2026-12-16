@@ -48,13 +48,27 @@ export default function SaveDeferButtons(): ReactElement {
   const defer = async (): Promise<void> => {
     setIsDeferring(true);
     dispatch(setSidebar());
-    await dispatch(deferMerge()).then(next);
+    try {
+      await dispatch(deferMerge());
+    } catch {
+      // Leave the user on this set to retry.
+      setIsDeferring(false);
+      return;
+    }
+    await next();
   };
 
   const saveContinue = async (): Promise<void> => {
     setIsSaving(true);
     dispatch(setSidebar());
-    await dispatch(mergeAll()).then(next);
+    try {
+      await dispatch(mergeAll());
+    } catch {
+      // Leave the user on this set to retry.
+      setIsSaving(false);
+      return;
+    }
+    await next();
   };
 
   const revert = (): void => {
@@ -75,6 +89,7 @@ export default function SaveDeferButtons(): ReactElement {
     <>
       <Grid2 container spacing={3}>
         <LoadingButton
+          disabled={isDeferring}
           loading={isSaving}
           buttonProps={{
             onClick: saveContinue,
@@ -86,6 +101,7 @@ export default function SaveDeferButtons(): ReactElement {
         </LoadingButton>
 
         <LoadingButton
+          disabled={isSaving}
           loading={isDeferring}
           buttonProps={{
             color: "secondary",
