@@ -3,8 +3,7 @@
 # collections non-empty but incomplete. Recorded by the script, so a manual run
 # counts as an import too.
 #
-# Exit non-zero on the first failure. The Combine cannot be used without the
-# semantic domains, and the postStart hook restarts the container to retry.
+# Exit non-zero on the first failure, for the postStart hook to handle.
 set -eo pipefail
 
 # The record is keyed on this checksum, so updated files are imported on the

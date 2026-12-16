@@ -423,39 +423,31 @@ Notes:
 - When the `./setup_combine.py` script is used to install _The Combine_ on a NUC, it will install the fonts required for
   Arabic, English, French, Portuguese, and Spanish. If additional fonts will be required, call the `setup_combine.py`
   commands with the `--langs` option. Use the `--help` option to see the argument syntax.
-- The database pod has a `postStart` lifecycle hook that initializes the `rs0` replica set on every pod start and, if
-  the semantic domain files in the running image have not already been recorded as imported, runs
-  `update-semantic-domains.sh`. That script records its own completion in `CombineDatabase.SemanticDomainImportStatus`,
-  and only on success, so that a manual rerun counts as well; the hook records it again afterwards, which is what an
-  older image, whose script does not write the record, needs. The record is keyed on a `sha256` checksum of `tree.json`
-  and `nodes.json`, so the import is skipped only when what was imported matches what the image now holds. A count of
-  the imported collections is not used, because an import that is interrupted part way through leaves them non-empty but
-  incomplete. If the import is interrupted, the next pod start redoes it. If the import fails outright, the hook fails,
-  and the kubelet restarts the container to retry; _The Combine_ cannot be used without the semantic domains, so this is
-  preferred over a database that looks healthy without them. Look in the `postStart` log, below, to see why an import is
-  failing.
+- The database pod has a `postStart` lifecycle hook that, on every pod start, initializes the `rs0` replica set, ensures
+  the database indexes, and imports the semantic domains if needed. Until it finishes, the pod's readiness probe keeps
+  the pod out of the `database` Service, so _The Combine_ cannot reach the database.
 
-  The hook then writes `/tmp/replica-set-ready`, which is what the pod's readiness probe checks. Until then the pod is
-  kept out of the `database` Service endpoints, since the replica set advertises the pod's IP and the backend connects
-  with `?replicaSet=rs0`. Note that the kubelet does not probe a container until its `postStart` hook returns, so the
-  pod cannot become ready during the import no matter when the marker is written.
+  The import runs if the semantic domain files in the image differ from the last ones imported, so a release with a new
+  semantic domain language or other updated semantic domain data needs no manual step. Completed imports are recorded,
+  with a checksum of the files, in `CombineDatabase.SemanticDomainImportStatus`. An installation from before that record
+  existed does one import on its first start with this hook.
 
-  The completion record is in the database's persistent volume, so it outlives the pod that wrote it: once an import is
-  recorded, no later pod start imports the same files again. An installation that imported before the record existed
-  does not have one, so its first pod start on this chart imports once more, and the pod stays out of the `database`
-  Service for the few minutes that takes. A release that ships an updated `tree.json` or `nodes.json`, including one
-  installed with `combinectl update`, changes the checksum, so the new data is imported on the pod start that installing
-  it causes, at the cost of those same few minutes out of the `database` Service. Semantic Domain data changed without a
-  pod start, for example a file copied into the container by hand, is not picked up until the next start; the import can
-  also be rerun by hand at any time, which refreshes the record so that it is not redone on the next pod start:
+  If an import fails:
+  - On a new installation, the hook fails and the container restarts to try again, since _The Combine_ cannot be used
+    without the semantic domains.
+  - On an existing installation, the database starts with the semantic domains it already has, and the next pod start
+    tries again. After a release that updates the semantic domains, confirm in _The Combine_ that the new data are
+    there.
+
+  The import only adds and updates: semantic domains that are removed from the files stay in the database. It can be
+  rerun manually at any time:
 
   ```console
   kubectl -n thecombine exec deployment/database -- /opt/thecombine/update-semantic-domains.sh
   ```
 
-  The `postStart` hook appends its output to `/data/db/postStart.log`, which is on the database's persistent volume and
-  so survives restarts. The hook trims the log to its last 200 lines before appending the current start's output, so the
-  file holds those 200 lines plus that output, and the oldest entry in it may begin part way through:
+  To see what the hook did, including why an import failed, check its log. It is on the database's persistent volume, so
+  it covers previous pod starts too:
 
   ```console
   kubectl -n thecombine exec deployment/database -- cat /data/db/postStart.log

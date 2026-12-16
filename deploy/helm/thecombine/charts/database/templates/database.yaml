@@ -97,16 +97,28 @@ spec:
                     import_done="quit(db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus.countDocuments({ _id: 'semantic-domains', completed: true, checksum: '${domains_checksum}' }) === 1 ? 0 : 1)"
                     if ! mongosh --quiet --host 127.0.0.1 --eval "${import_done}" > /dev/null; then
                       echo "[postStart] Importing semantic domains"
-                      # The Combine cannot be used without the semantic domains, so
-                      # fail the hook and let the kubelet restart the container.
-                      if ! /bin/bash /opt/thecombine/update-semantic-domains.sh; then
+                      # An import that starts from an empty collection is marked
+                      # incomplete, so that if it is interrupted, the next start can
+                      # tell its partial data from a full set awaiting an update.
+                      has_domains="const combineDb = db.getSiblingDB('CombineDatabase'); const status = combineDb.SemanticDomainImportStatus; if (combineDb.SemanticDomainTree.countDocuments({}) === 0 || combineDb.SemanticDomains.countDocuments({}) === 0) { status.replaceOne({ _id: 'semantic-domains' }, { _id: 'semantic-domains', completed: false }, { upsert: true }); } quit(status.countDocuments({ _id: 'semantic-domains', completed: false }) === 0 ? 0 : 1)"
+                      can_run_without_import=no
+                      if mongosh --quiet --host 127.0.0.1 --eval "${has_domains}" > /dev/null; then
+                        can_run_without_import=yes
+                      fi
+                      if /bin/bash /opt/thecombine/update-semantic-domains.sh; then
+                        # Repeated here for an image whose script does not record it.
+                        mongosh --quiet --host 127.0.0.1 --eval "db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus.replaceOne({ _id: 'semantic-domains' }, { _id: 'semantic-domains', completed: true, checksum: '${domains_checksum}' }, { upsert: true });"
+                      elif [ "${can_run_without_import}" = "yes" ]; then
+                        # Not recorded, so the next start tries again.
+                        echo "[postStart] Semantic domain import failed; continuing with the existing semantic domains"
+                      else
+                        # The Combine cannot be used without the semantic domains, so
+                        # fail the hook and let the kubelet restart the container.
                         echo "[postStart] Semantic domain import failed; restarting the container"
                         exit 1
                       fi
-                      # Repeated here for an image whose script does not record it.
-                      mongosh --quiet --host 127.0.0.1 --eval "db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus.replaceOne({ _id: 'semantic-domains' }, { _id: 'semantic-domains', completed: true, checksum: '${domains_checksum}' }, { upsert: true });"
                     fi
-                    # Written last: the marker means everything above succeeded. The
+                    # Written last: the marker means the database is ready to use. The
                     # kubelet does not probe until this hook returns anyway.
                     touch /tmp/replica-set-ready
                     echo "[postStart] $(date -Is) done"
