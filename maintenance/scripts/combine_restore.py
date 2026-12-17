@@ -197,8 +197,19 @@ def main() -> None:
         )
 
         logging.debug(f"Running mongorestore on {db_pod} ...")
+        # The semantic domain collections and their import record come from the
+        # database image, not from users, so the restored database keeps its own.
+        # Restoring them from an older backup would replace the domains but could
+        # leave a record that skips the import of the image's newer domains.
         mongorestore_proc = combine.exec(
-            db_pod, ["mongorestore", "--drop", "--gzip", f"--dir=/{db_files_subdir}"]
+            db_pod,
+            [
+                "mongorestore",
+                "--drop",
+                "--gzip",
+                "--nsExclude=CombineDatabase.SemanticDomain*",
+                f"--dir=/{db_files_subdir}",
+            ],
         )
         logging.debug(f"stderr:\n{mongorestore_proc.stderr.strip()}")
         logging.debug(f"stdout:\n{mongorestore_proc.stdout.strip()}")
