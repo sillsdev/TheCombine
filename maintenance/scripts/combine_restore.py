@@ -208,32 +208,6 @@ def main() -> None:
         logging.debug(f"stderr:\n{rm_proc.stderr.strip()}")
         logging.debug(f"stdout:\n{rm_proc.stdout.strip()}")
 
-        step.print("Import the semantic domains of the database image.")
-        # The backup's semantic domains can be older than the image's, and its import
-        # record, or the lack of one, does not describe the restored domains. The
-        # import only adds and updates, so languages only in the backup are kept.
-        # The record is deleted first, so that if the import fails, the next
-        # database start imports again.
-        import_proc = combine.exec(
-            db_pod,
-            [
-                "/bin/sh",
-                "-c",
-                "mongosh --quiet --host 127.0.0.1 --eval "
-                "\"db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus"
-                ".deleteOne({ _id: 'semantic-domains' })\" "
-                "&& /bin/bash /opt/thecombine/update-semantic-domains.sh",
-            ],
-            check_results=False,
-        )
-        logging.debug(f"stderr:\n{import_proc.stderr.strip()}")
-        logging.debug(f"stdout:\n{import_proc.stdout.strip()}")
-        if import_proc.returncode != 0:
-            logging.warning(
-                "Importing the semantic domains of the database image failed:\n"
-                f"{import_proc.stderr.strip()}"
-            )
-
         step.print("Copy the backend files.")
         # The database is already replaced, so failing here leaves the restore half done:
         # wait out any rollout rather than fail on a pod id that predates it.
