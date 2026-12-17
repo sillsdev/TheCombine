@@ -197,19 +197,8 @@ def main() -> None:
         )
 
         logging.debug(f"Running mongorestore on {db_pod} ...")
-        # The semantic domain collections and their import record come from the
-        # database image, not from users, so the restored database keeps its own.
-        # Restoring them from an older backup would replace the domains but could
-        # leave a record that skips the import of the image's newer domains.
         mongorestore_proc = combine.exec(
-            db_pod,
-            [
-                "mongorestore",
-                "--drop",
-                "--gzip",
-                "--nsExclude=CombineDatabase.SemanticDomain*",
-                f"--dir=/{db_files_subdir}",
-            ],
+            db_pod, ["mongorestore", "--drop", "--gzip", f"--dir=/{db_files_subdir}"]
         )
         logging.debug(f"stderr:\n{mongorestore_proc.stderr.strip()}")
         logging.debug(f"stdout:\n{mongorestore_proc.stdout.strip()}")
@@ -218,6 +207,32 @@ def main() -> None:
         rm_proc = combine.exec(db_pod, ["rm", "-rf", f"/{db_files_subdir}"])
         logging.debug(f"stderr:\n{rm_proc.stderr.strip()}")
         logging.debug(f"stdout:\n{rm_proc.stdout.strip()}")
+
+        step.print("Import the semantic domains of the database image.")
+        # The backup's semantic domains can be older than the image's, and its import
+        # record, or the lack of one, does not describe the restored domains. The
+        # import only adds and updates, so languages only in the backup are kept.
+        # The record is deleted first, so that if the import fails, the next
+        # database start imports again.
+        import_proc = combine.exec(
+            db_pod,
+            [
+                "/bin/sh",
+                "-c",
+                "mongosh --quiet --host 127.0.0.1 --eval "
+                "\"db.getSiblingDB('CombineDatabase').SemanticDomainImportStatus"
+                ".deleteOne({ _id: 'semantic-domains' })\" "
+                "&& /bin/bash /opt/thecombine/update-semantic-domains.sh",
+            ],
+            check_results=False,
+        )
+        logging.debug(f"stderr:\n{import_proc.stderr.strip()}")
+        logging.debug(f"stdout:\n{import_proc.stdout.strip()}")
+        if import_proc.returncode != 0:
+            logging.warning(
+                "Importing the semantic domains of the database image failed:\n"
+                f"{import_proc.stderr.strip()}"
+            )
 
         step.print("Copy the backend files.")
         # The database is already replaced, so failing here leaves the restore half done:
