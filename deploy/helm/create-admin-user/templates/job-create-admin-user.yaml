@@ -12,6 +12,10 @@ spec:
   # keep completed jobs for 24 hrs so that logs are
   # available in case of issues
   ttlSecondsAfterFinished: 86400
+  # The "database" Service has no endpoints while the database pod imports the
+  # semantic domains, so the first attempts fail to connect. Retry past the
+  # default six attempts (~10 min) and let helm's --timeout bound the wait.
+  backoffLimit: 11
   template:
     metadata:
       creationTimestamp: null

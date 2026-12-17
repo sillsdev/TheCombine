@@ -144,7 +144,9 @@ def build_semantic_domains() -> None:
     """Create the semantic domain definition files."""
     source_dir = project_dir / "deploy" / "scripts" / "semantic_domains" / "xml"
     output_dir = project_dir / "database" / "semantic_domains"
-    generate_semantic_domains(list(source_dir.glob("*.xml")), output_dir)
+    # Sorted because the order affects the output files, and the database reimports
+    # the semantic domains whenever the checksum of those files changes.
+    generate_semantic_domains(sorted(source_dir.glob("*.xml")), output_dir)
 
 
 def create_release_file() -> None:

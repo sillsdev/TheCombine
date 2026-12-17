@@ -20,3 +20,11 @@ combineDb.FrontierCollection.createIndex({
 print(
   'Ensured index { projectId: 1, "senses.SemanticDomains.id": 1 } on FrontierCollection.'
 );
+
+// The semantic domain import looks up every document it upserts by lang+id+guid,
+// and the backend filters by lang+id or by lang.
+combineDb.SemanticDomainTree.createIndex({ lang: 1, id: 1, guid: 1 });
+combineDb.SemanticDomains.createIndex({ lang: 1, id: 1, guid: 1 });
+print(
+  "Ensured index { lang: 1, id: 1, guid: 1 } on SemanticDomainTree and SemanticDomains."
+);

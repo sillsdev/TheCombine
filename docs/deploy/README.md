@@ -423,12 +423,34 @@ Notes:
 - When the `./setup_combine.py` script is used to install _The Combine_ on a NUC, it will install the fonts required for
   Arabic, English, French, Portuguese, and Spanish. If additional fonts will be required, call the `setup_combine.py`
   commands with the `--langs` option. Use the `--help` option to see the argument syntax.
-- The database pod has a `postStart` lifecycle hook that runs `update-semantic-domains.sh` automatically on every pod
-  start, but only imports data if the `SemanticDomainTree` or `SemanticDomains` collections are empty. If the Semantic
-  Domain data are updated, for example, adding a new language, then the script needs to be rerun manually:
+- The database pod has a `postStart` lifecycle hook that, on every pod start, initializes the `rs0` replica set, ensures
+  the database indexes, and imports the semantic domains if needed. Until it finishes, the pod's readiness probe keeps
+  the pod out of the `database` Service, so _The Combine_ cannot reach the database.
+
+  The import runs if the semantic domain files in the image differ from the last ones imported, so a release with a new
+  semantic domain language or other updated semantic domain data needs no manual step. Completed imports are recorded,
+  with a checksum of the files, in `CombineDatabase.SemanticDomainImportStatus`. An installation from before that record
+  existed does one import on its first start with this hook.
+
+  If an import fails:
+  - On a new installation, the hook fails and the container restarts to try again, since _The Combine_ cannot be used
+    without the semantic domains.
+  - On an existing installation, the database starts with the semantic domains it already has, and the next pod start
+    tries again. After a release that updates the semantic domains, confirm in _The Combine_ that the new data are
+    there.
+
+  The import only adds and updates: semantic domains that are removed from the files stay in the database. It can be
+  rerun manually at any time:
 
   ```console
   kubectl -n thecombine exec deployment/database -- /opt/thecombine/update-semantic-domains.sh
+  ```
+
+  To see what the hook did, including why an import failed, check its log. It is on the database's persistent volume, so
+  it covers previous pod starts too:
+
+  ```console
+  kubectl -n thecombine exec deployment/database -- cat /data/db/postStart.log
   ```
 
 ## Maintenance
