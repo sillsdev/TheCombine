@@ -290,7 +290,6 @@ export default function EditDialog(props: EditDialogProps): ReactElement {
       return;
     }
 
-    // Disable the save and cancel buttons until the save is done
     setIsSaving(true);
     try {
       // Update in backend
