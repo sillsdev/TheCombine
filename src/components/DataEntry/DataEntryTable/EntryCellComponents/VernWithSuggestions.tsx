@@ -45,6 +45,7 @@ export default function VernWithSuggestions(
       disabled={props.isDisabled}
       value={props.vernacular}
       options={props.suggestedVerns ?? []}
+      filterOptions={(options) => options} // Keep fuzzy matches ranked by getSuggestions.
       freeSolo // allows use of a typed entry not available as a drop-down option
       includeInputInList // allows arrow up/down out of the suggestions
       isOptionEqualToValue={() => false} // prevents automatic option highlighting
