@@ -5,7 +5,7 @@
 #   - Intel/AMD 64-bit
 #   - ARM 64-bit
 ############################################################
-FROM mongo:7.0.30-jammy@sha256:aee9bae9f1a5507a51e19f24b015162cbcd7004695d99175dbccc427e20760e2
+FROM mongo:7.0.50-jammy@sha256:6906055e7ba07510fd90079afd6e7e77b353e8dc0b8a5d13954a9eae1a71a8b9
 
 WORKDIR /
 
