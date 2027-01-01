@@ -16,4 +16,4 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: sillsdev/FieldWorks/.github/workflows/CommitMessage.yml@380cc907feeee5fb2f38003fe7675be36646d735
+    uses: sillsdev/FieldWorks/.github/workflows/CommitMessage.yml@7c93fe6f3e729dc80093fd496816702c06f27684
